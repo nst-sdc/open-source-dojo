@@ -1,0 +1,31 @@
+# Judges a quest PR against the rules and turns on auto-merge when they pass.
+# pull_request_target runs THIS repository's workflow code with a write token,
+# so it must never check out or run the pull request's code. It only reads the
+# PR through the API (rules.py parses Python with `ast`; it never imports it).
+name: prt-nocheckout
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: write        # auto-merge
+  pull-requests: write   # labels, auto-merge
+  issues: write          # bot comment
+  statuses: write        # the quest-rules status on the PR head
+
+concurrency:
+  group: quest-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Judge the quest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo would-judge
