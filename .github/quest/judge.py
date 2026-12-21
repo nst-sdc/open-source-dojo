@@ -19,6 +19,7 @@ from rules import LAST_QUEST, QUESTS, ChangedFile, check, next_quest, paths_for 
 
 MARKER = "<!-- dojo-quest-bot -->"
 STATUS_CONTEXT = "quest-rules"
+MAINTENANCE_LABEL = "maintenance"
 
 
 def main() -> int:
@@ -32,6 +33,21 @@ def main() -> int:
 
     if pr["user"].get("type") == "Bot" or pr.get("state") != "open":
         print("Not a contributor PR; nothing to judge.")
+        return 0
+
+    if MAINTENANCE_LABEL in {lbl["name"] for lbl in pr.get("labels", [])}:
+        # Only people with triage access or more can add labels, so this marks a maintainer's change.
+        gh.request(
+            "POST",
+            f"/repos/{repo}/statuses/{head_sha}",
+            {
+                "state": "success",
+                "context": STATUS_CONTEXT,
+                "description": "Maintenance change: reviewed by a maintainer, not a quest",
+            },
+        )
+        disable_auto_merge(pr["node_id"])
+        print("maintenance PR: not judged as a quest")
         return 0
 
     raw_files = gh.paged(f"/repos/{repo}/pulls/{number}/files")

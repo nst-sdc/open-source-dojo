@@ -9,7 +9,7 @@ both required checks pass. This is the one-time setup.
 |---|---|---|---|
 | `test.yml` | `pull_request` | read-only | **Yes**: lint, format, pytest |
 | `quest.yml` | `pull_request_target` | write | **No**: reads the PR through the API, parses Python with `ast` |
-| `plant-bug.yml` | `issues: opened` | deploy key | **No**: writes our own bug templates |
+| `plant-bug.yml` | `issues: opened` | write | **No**: lands our own bug templates through a bot pull request |
 
 `quest.yml` sets a `quest-rules` commit status on the PR head, labels the PR
 `quest-N`, keeps one bot comment up to date, and turns auto-merge on or off.
@@ -29,21 +29,30 @@ that workflow holds a write token.
    **Require approval for first-time contributors who are new to GitHub**. A stricter
    choice makes every student's first `test` run wait for a maintainer to click
    *Approve and run*, and auto-merge waits with it.
-4. **Deploy key** for Quest 6 (the bot pushes planted bugs to `main`):
-   ```bash
-   ssh-keygen -t ed25519 -N "" -C dojo-bot -f dojo-bot
-   ```
-   Add `dojo-bot.pub` under **Settings → Deploy keys** with *Allow write access*, and
-   the private key `dojo-bot` as the Actions secret **`DOJO_DEPLOY_KEY`**. Delete
-   both files afterwards.
-5. **Settings → Rules → Rulesets → New branch ruleset** for `main`:
-   - Require a pull request before merging (0 approvals).
+4. **Settings → Rules → Rulesets → New branch ruleset** for `main`, with no bypass:
+   - Require a pull request before merging (0 approvals, squash only).
    - Require status checks to pass: **`test`** and **`quest-rules`**.
-   - Block force pushes.
-   - Bypass list: **Deploy keys** (so the bug planter can push).
-6. Open a test PR from a second account (or ask a student) and watch the bot.
+   - Block force pushes and deletion.
+5. Open a test PR from a second account (or ask a student) and watch the bot.
+
+No secrets or deploy keys are needed (nst-sdc has deploy keys turned off). Quest 6
+bugs land through a bot pull request: `plant.py` commits the two files to a
+`plant/<login>-<issue>` branch with the Git data API, opens a PR, sets `test` and
+`quest-rules` to success on that commit (the bug templates are covered by
+`tests/meta`), and squash-merges it. Pull requests opened with the workflow token
+don't trigger other workflows, so the quest bot never judges these.
 
 The `quest-1` … `quest-6` labels create themselves on the first judged PR.
+
+## Maintainer changes
+
+`main` has no direct pushes, for maintainers too. Open a pull request as usual and
+add the **`maintenance`** label (only people with triage access or more can add
+labels). The quest bot then marks `quest-rules` as passed without judging it as a
+quest and without auto-merging; merge it yourself once `test` is green and someone
+has looked at it. Repository admins can also merge a pull request past the checks
+(the ruleset allows admin bypass for pull requests only), which is meant for
+emergencies, such as a change to `quest.yml` itself.
 
 ## Changing the quests
 
