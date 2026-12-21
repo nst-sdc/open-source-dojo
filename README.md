@@ -20,12 +20,13 @@ under your GitHub username, a few minutes after each quest is merged.
 4. [Get your copy: fork, clone, add upstream](#4-get-your-copy)
 5. [The quest loop (every quest, every time)](#5-the-quest-loop)
 6. [Quest 1, fully worked](#6-quest-1-fully-worked)
-7. [When the bot asks for changes](#7-when-the-bot-asks-for-changes)
-8. [After a quest is merged: clean up and sync](#8-after-a-quest-is-merged)
-9. [Running the checks yourself (Quests 4 to 6)](#9-running-the-checks-yourself)
-10. [Quest 6: issues and keeping up with upstream](#10-quest-6)
-11. [Fixing common mistakes](#11-fixing-common-mistakes)
-12. [Cheat sheet](#12-cheat-sheet)
+7. [Writing a pull request people want to merge: description, commits, size](#7-writing-a-pull-request-people-want-to-merge)
+8. [When the bot asks for changes](#8-when-the-bot-asks-for-changes)
+9. [After a quest is merged: clean up and sync](#9-after-a-quest-is-merged)
+10. [Running the checks yourself (Quests 4 to 6)](#10-running-the-checks-yourself)
+11. [Quest 6: issues and keeping up with upstream](#11-quest-6)
+12. [Fixing common mistakes](#12-fixing-common-mistakes)
+13. [Cheat sheet](#13-cheat-sheet)
 
 ---
 
@@ -273,7 +274,7 @@ git push origin main               # update your fork's main on GitHub too (opti
 - `--ff-only` ("fast-forward only") moves `main` forward without creating a merge
   commit. If it refuses with *Not possible to fast-forward*, your `main` has commits of
   its own: you committed to `main` by mistake. See
-  [section 11](#11-fixing-common-mistakes).
+  [section 12](#12-fixing-common-mistakes).
 
 Quick check that your `main` holds nothing of its own (it should print nothing):
 
@@ -353,7 +354,9 @@ git push -u origin quest-1
    **base repository: `nst-sdc/open-source-dojo`, base: `main`** ← **head repository:
    `<you>/open-source-dojo`, compare: `quest-1`**.
 3. Title it exactly `Quest 1: add my name` (every quest's title starts `Quest N: `).
-4. Fill in the description template, then **Create pull request**.
+4. Fill in the description: what it changes, why, and how you checked it
+   ([section 7](#7-writing-a-pull-request-people-want-to-merge) shows a good one). Then
+   **Create pull request**.
 
 ### I. Wait for the bot
 
@@ -364,11 +367,11 @@ Within a minute you'll see two checks at the bottom of the PR:
   comment.
 
 Green on both, and GitHub merges it by itself. If anything is red, read
-[section 7](#7-when-the-bot-asks-for-changes).
+[section 8](#8-when-the-bot-asks-for-changes).
 
 ### J. After the merge
 
-See [section 8](#8-after-a-quest-is-merged). Then go back to step A for the next quest.
+See [section 9](#9-after-a-quest-is-merged). Then go back to step A for the next quest.
 
 ---
 
@@ -407,7 +410,136 @@ Then open the pull request (step H) titled `Quest 1: add my name`.
 
 ---
 
-## 7. When the bot asks for changes
+## 7. Writing a pull request people want to merge
+
+The code is only part of a pull request. The title, the description, the commits and
+the size decide how fast it gets reviewed, and whether it gets reviewed at all. A
+maintainer of a busy project has dozens of PRs waiting and limited time. They reach
+for the ones they can understand in two minutes.
+
+### 7.1 Why the description matters
+
+The reviewer wasn't there when you wrote the code. They don't know what problem you
+saw, what you tried, or how you checked it. The description is the only place they
+find out. It also stays in the project forever: months later, someone runs
+`git blame` on a line, lands on your PR, and the description is what tells them *why*
+the line is like that.
+
+A good description answers four questions:
+
+| Question | Example |
+|---|---|
+| **What** does it change? | Adds tests for `truncate` in `dojo/text.py`. |
+| **Why**? | `truncate` had no test for the error case or for a limit equal to the text's length. |
+| **How did you check it**? | `python -m pytest tests/community/test_ada_dev.py`: 3 passed. Lint and format clean. |
+| **What does it relate to**? | `Closes #12`, or a link to the discussion that led to it. |
+
+For a visible change (a page, a drawing, a command's output), add a screenshot or
+paste the output. "Before" and "after" side by side saves the reviewer from running it.
+
+**A description that gets a PR ignored:**
+
+> updated files
+
+**One that gets it reviewed:**
+
+> Adds tests for `truncate` in `dojo/text.py`, which only had a test for short text.
+> The new tests cover cutting long text, a limit equal to the length, and the
+> `ValueError` when the limit is shorter than the suffix.
+>
+> Checked with `python -m pytest tests/community/test_ada_dev.py`: 3 passed.
+
+**From Quest 2 on, the bot asks for a real description:** at least a couple of
+sentences of your own, beyond the template's headings.
+
+### 7.2 The title
+
+The title is what people see in lists, notifications and release notes. Make it say
+what the PR does, in a few words: `Quest 4: test truncate's error cases`, not
+`Quest 4: update`. On real projects, read a few merged PRs first and copy their style;
+many use a prefix like `docs:`, `fix:` or `[component]`.
+
+### 7.3 Good commits
+
+A commit message has a **subject line** and, when it's useful, a **body** after one
+blank line:
+
+```
+Add tests for truncate's error case
+
+truncate raises ValueError when the limit is shorter than the suffix,
+but nothing tested it. Cover that and the exact-length case.
+
+Signed-off-by: Ada Dev <ada@example.com>
+```
+
+- **Subject:** about 50 characters, written as a command, as if finishing the sentence
+  "This commit will…": *Add tests*, *Fix off-by-one in factorial*, *Rename helper*.
+  Not *added tests*, *fixed stuff* or *changes*.
+- **Body:** *why*, not *what*. The diff already shows what changed; the body explains
+  the reason, which nothing else records. Wrap lines at about 72 characters.
+- **One idea per commit.** "Fix the bug" and "reformat the whole file" are two commits.
+  Mixed together, nobody can review the fix, and nobody can undo one without the other.
+- **No "WIP", "asdf" or "final final" commits** left in a PR. Fix them before asking
+  for review (see [fixing up your commits](#fixing-up-your-commits) below).
+
+To write a subject and a body, run `git commit -s` without `-m`: Git opens your editor.
+
+### 7.4 Small and independent
+
+**Small** means a reviewer can read all of it in one sitting: usually under about 200
+changed lines, and one purpose. **Independent** means it makes sense and works on its
+own: merging it doesn't break anything, and it doesn't need another unmerged PR to land
+first.
+
+Why maintainers care so much:
+
+- **Small PRs get reviewed sooner.** A 30-line PR is reviewed between other tasks. A
+  1,000-line PR waits for the day nobody has, and that day often doesn't come.
+- **Reviews are better.** On a big diff, people skim and approve. On a small one, they
+  actually catch the bug.
+- **They're easy to undo.** If a small PR causes a problem, reverting it removes exactly
+  one change. Reverting a big one removes ten things, nine of which were fine.
+- **They conflict less.** The longer a PR stays open and the more files it touches, the
+  more likely someone else's merge collides with it.
+- **Your work lands in pieces.** If part of a big PR is controversial, everything waits.
+  Split up, the uncontroversial parts merge today.
+
+How to keep PRs small:
+
+- **One PR, one purpose.** A bug fix doesn't also rename variables, reformat files or
+  add a feature you noticed on the way. Note those down and open separate PRs.
+- **Split big work into steps that each stand alone,** for example: 1) add the helper
+  function with its tests, 2) use it in one place, 3) remove the old code. Each one is
+  reviewable and safe to merge by itself.
+- **Don't touch unrelated lines.** Editors love to reformat whole files or strip
+  trailing spaces everywhere. Check `git diff` before you commit and restore anything
+  that isn't part of the change.
+- **Ask first for anything big.** On real projects, open an issue and agree on the
+  approach before writing 500 lines nobody asked for.
+
+The dojo enforces this on purpose: each quest allows only its own files, and at most
+400 changed lines.
+
+### 7.5 Fixing up your commits
+
+Before asking for review, you can tidy your branch's commits. For example, combine
+"Add tests" + "fix typo" + "oops" into one clean commit:
+
+```bash
+git fetch upstream
+git reset --soft upstream/main        # keep all your changes, drop the commits
+git commit -s                         # make one commit with a proper message
+git push --force-with-lease           # replace the branch on your fork
+```
+
+Only do this on **your own branch**. After a reviewer has started reading, prefer
+adding new commits instead, so they can see what changed since their last look. (The
+dojo squash-merges every PR, so your PR becomes one commit on `main` either way.)
+
+---
+
+## 8. When the bot asks for changes
 
 This is the most important skill in the dojo: responding to review. The bot's comment
 lists exactly what's wrong. You fix it **on the same branch** and push again. **Don't
@@ -433,11 +565,12 @@ from the bottom up: the real error is usually in the last 20 lines.
 | Create `contributors/<you>.md` (the name must match your username) | `git mv contributors/wrong.md contributors/<you>.md`, commit, push. |
 | Quest N only touches its own files | `git restore --source=upstream/main <file>` for each extra file (or `git rm <file>` if it's new), commit, push. |
 | Every commit needs a sign-off line | See [missing sign-off](#missing-sign-off) below. |
+| Write a real description | Edit the PR description on GitHub (**…** → **Edit** on the first comment). Say what, why, and how you checked it. No push needed. |
 | Quests are done in order | Finish the earlier quest first; leave this PR open and come back. |
 
 ---
 
-## 8. After a quest is merged
+## 9. After a quest is merged
 
 Your branch's job is done. Delete it, then bring `main` up to date so the next branch
 starts from the newest code (which now includes your merged quest):
@@ -460,7 +593,7 @@ branch doesn't exist, GitHub already deleted it for you; that's fine.
 
 ---
 
-## 9. Running the checks yourself
+## 10. Running the checks yourself
 
 From Quest 4 on, your PR must pass lint, formatting and tests. Run the same checks on
 your laptop first; it's faster than waiting for the bot.
@@ -494,7 +627,7 @@ python -m pytest tests/community/test_ada_dev.py -v
 
 ---
 
-## 10. Quest 6
+## 11. Quest 6
 
 Quest 6 is how real bug fixing works: there's an issue, it's assigned to you, and your
 pull request closes it.
@@ -526,7 +659,7 @@ pull request closes it.
 
 ---
 
-## 11. Fixing common mistakes
+## 12. Fixing common mistakes
 
 Everyone makes these. Here's how to get out of each.
 
@@ -641,7 +774,7 @@ git push origin --delete quest-3     # and the one on your fork (this closes the
 
 ---
 
-## 12. Cheat sheet
+## 13. Cheat sheet
 
 | I want to… | Command |
 |---|---|

@@ -23,11 +23,18 @@ LAST_QUEST = max(QUESTS)
 
 MAX_CHANGED_LINES = 400
 SIGN_OFF_FROM = 2  # quests from this number on need `git commit -s`
+DESCRIBE_FROM = 2  # ... and a real pull request description
+MIN_DESCRIPTION_WORDS = 12
 
 TITLE_RE = re.compile(r"^Quest ([0-9]+): \S")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #[0-9]+\b", re.I)
 LINK_RE = re.compile(r"https?://\S+")
+TEMPLATE_HEADINGS = re.compile(
+    r"^\s*#+\s*(?:what|why|how i checked it)\s*$"  # the template's headings
+    r"|^\s*\*\*[^*]{1,40}\*\*:?",  # a bold label starting a line, like **Quest:**
+    re.I | re.M,
+)
 
 ALLOWED_IMPORTS = {
     "math",
@@ -144,6 +151,14 @@ def check(
     _check_files(v, quest, login, files)
     if not v.problems:
         _check_contents(v, quest, login, files, contents, body)
+    if quest >= DESCRIBE_FROM:
+        words = description_words(body)
+        if words < MIN_DESCRIPTION_WORDS:
+            v.problems.append(
+                f"Write a real description: what this changes, why, and how you checked it "
+                f"(at least {MIN_DESCRIPTION_WORDS} words of your own; this has {words}). "
+                "Edit the description on GitHub; no push needed. README section 7 shows a good one."
+            )
     if quest >= SIGN_OFF_FROM:
         unsigned = [msg.splitlines()[0] for msg in commit_messages if "Signed-off-by:" not in msg]
         if unsigned:
@@ -153,6 +168,14 @@ def check(
                 f"`git push --force-with-lease`. Unsigned: {', '.join(repr(u) for u in unsigned[:3])}."
             )
     return v
+
+
+def description_words(body: str) -> int:
+    """Words the contributor wrote in the PR description, not counting the template or issue links."""
+    text = re.sub(r"<!--.*?-->", " ", body or "", flags=re.S)
+    text = TEMPLATE_HEADINGS.sub(" ", text)
+    text = CLOSES_RE.sub(" ", text)
+    return len(re.findall(r"[A-Za-z0-9_']+", text))
 
 
 def _check_files(v: Verdict, quest: int, login: str, files: list[ChangedFile]) -> None:
