@@ -1,11 +1,17 @@
-# Judges a quest PR against the rules and turns on auto-merge when they pass.
-# pull_request_target runs THIS repository's workflow code with a write token,
-# so it must never check out or run the pull request's code. It only reads the
-# PR through the API (rules.py parses Python with `ast`; it never imports it).
+# Judges quest pull requests and turns on auto-merge when they pass the rules.
+# nst-sdc does not allow pull_request_target, so this runs main's own code:
+#   * after the `test` workflow finishes for a pull request (workflow_run), and
+#   * every five minutes, to pick up edited titles, descriptions and labels.
+# It holds a write token, so it must never check out or run a pull request's
+# code. It only reads PRs through the API (rules.py parses Python with `ast`).
 name: quest
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write        # auto-merge
@@ -14,24 +20,23 @@ permissions:
   statuses: write        # the quest-rules status on the PR head
 
 concurrency:
-  group: quest-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: quest-${{ github.event.workflow_run.head_sha || 'sweep' }}
+  cancel-in-progress: false
 
 jobs:
   judge:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Check out the base branch (our code, not the PR's)
+      - name: Check out main (our code, never the PR's)
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           sparse-checkout: .github/quest
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Judge the quest
+      - name: Judge
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python .github/quest/judge.py
