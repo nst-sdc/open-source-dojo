@@ -1,6 +1,8 @@
-name: prt-min
+name: sched-min
 on:
-  pull_request_target:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
