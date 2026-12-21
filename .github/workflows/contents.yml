@@ -1,0 +1,11 @@
+name: diag-contents
+on:
+  push:
+    branches: [diag-startup]
+permissions:
+  contents: write
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

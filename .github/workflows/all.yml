@@ -1,0 +1,14 @@
+name: diag-all
+on:
+  push:
+    branches: [diag-startup]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  statuses: write
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

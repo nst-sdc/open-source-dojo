@@ -1,0 +1,11 @@
+name: diag-read
+on:
+  push:
+    branches: [diag-startup]
+permissions:
+  contents: read
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

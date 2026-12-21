@@ -1,0 +1,13 @@
+name: diag-prs
+on:
+  push:
+    branches: [diag-startup]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
