@@ -11,9 +11,13 @@ import bugs  # noqa: E402
 from rules import ChangedFile, check, module_name, next_quest  # noqa: E402
 
 SIGNED = ["Add thing\n\nSigned-off-by: Ada <ada@example.com>"]
+DESC = (
+    "## What\n\nAdds my quest files.\n\n"
+    "## Why\n\nThe quest asks for them, and I want to practise a clean pull request.\n"
+)
 
 
-def judge(title, files, contents=None, *, done=(), login="Ada-Dev", body="", commits=SIGNED):
+def judge(title, files, contents=None, *, done=(), login="Ada-Dev", body=DESC, commits=SIGNED):
     return check(
         login=login,
         title=title,
@@ -207,11 +211,11 @@ def test_quest5_needs_every_function_tested():
 def test_quest6_needs_xfail_removed_and_closes():
     files = [("dojo/bugs/ada_dev.py", "modified", 2), ("tests/bugs/test_ada_dev.py", "modified", 1)]
     contents = {"dojo/bugs/ada_dev.py": "x", "tests/bugs/test_ada_dev.py": "pytestmark = pytest.mark.xfail()"}
-    v = judge("Quest 6: fix mean", files, contents, done={1, 2, 3, 4, 5})
+    v = judge("Quest 6: fix mean", files, contents, done={1, 2, 3, 4, 5}, body=DESC)
     assert any("xfail" in p for p in v.problems)
     assert any("Closes #12" in p for p in v.problems)
     contents["tests/bugs/test_ada_dev.py"] = "def test_x():\n    assert True\n"
-    ok = judge("Quest 6: fix mean", files, contents, done={1, 2, 3, 4, 5}, body="Closes #7")
+    ok = judge("Quest 6: fix mean", files, contents, done={1, 2, 3, 4, 5}, body=DESC + "\nCloses #7")
     assert ok.ok, ok.problems
 
 
@@ -246,3 +250,31 @@ def test_render_names_the_module():
     assert "from dojo.bugs.ada_dev import" in tests
     assert "pytest.mark.xfail(" in tests
     assert '"""Planted bug for @Ada-Dev' in code
+
+
+TEMPLATE = open(Path(__file__).resolve().parents[2] / ".github" / "PULL_REQUEST_TEMPLATE.md").read()
+
+
+def test_description_words_ignores_template_and_issue_links():
+    from rules import description_words
+
+    assert description_words(TEMPLATE) == 0
+    assert description_words(TEMPLATE + "\nCloses #12\n") == 0
+    assert description_words("**What I changed:** Added tests") == 2
+
+
+def test_quest1_needs_no_description():
+    v = judge(
+        "Quest 1: add my name",
+        [("contributors/ada-dev.md", "added", 3)],
+        {"contributors/ada-dev.md": "# Ada\n\nHi\n"},
+        body="",
+        commits=["Add Ada"],
+    )
+    assert v.ok, v.problems
+
+
+def test_quest2_needs_a_real_description():
+    files = [("docs/glossary/pull-request.md", "added", 5)]
+    v = judge("Quest 2: pr", files, {"docs/glossary/pull-request.md": GLOSSARY}, done={1}, body=TEMPLATE)
+    assert any("real description" in p for p in v.problems)

@@ -15,7 +15,9 @@ pull request. Every rule here is checked by the bot.
   hyphens (`merge-conflict.md`). Pick a term nobody has written yet; check the folder.
 - Heading first, then explain it in at least 25 words, the way you'd explain it to a
   friend. Include a link to where you learned it.
-- From now on, sign off each commit: `git commit -s`.
+- From now on, sign off each commit (`git commit -s`), and fill in the pull request
+  description: what it changes, why, and how you checked it, in a few sentences of your
+  own. README section 7 explains why both matter.
 
 ## Quest 3: draw your avatar
 
