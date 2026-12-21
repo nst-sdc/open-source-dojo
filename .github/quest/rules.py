@@ -190,7 +190,7 @@ def _check_files(v: Verdict, quest: int, login: str, files: list[ChangedFile]) -
         shown = ", ".join(f"`{e}`" for e in extra[:5])
         v.problems.append(
             f"Quest {quest} only touches its own files. Remove the changes to {shown} "
-            "(`git checkout upstream/main -- <file>` restores one)."
+            "(`git restore --source=upstream/main <file>` restores one; `git rm <file>` removes a new one)."
         )
 
 
