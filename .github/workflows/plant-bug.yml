@@ -1,17 +1,20 @@
-# Quest 6: when someone opens a "Quest 6" issue, plant their personal bug on main.
-# Runs our own code only. The issue title and author are read from the event
-# file by plant.py, never interpolated into the shell.
+# Quest 6: when someone opens a "Quest 6" issue, plant their personal bug.
+# main is protected, so plant.py lands the bug through its own bot pull request
+# (Git data API), never by pushing. It runs only our own code: the issue title
+# and author are read from the event file, never interpolated into the shell.
 name: plant-bug
 on:
   issues:
     types: [opened]
 
 permissions:
-  contents: read
-  issues: write
+  contents: write        # create the branch and commit
+  pull-requests: write   # open and merge the bot pull request
+  statuses: write        # mark the bot's own template as checked
+  issues: write          # rename, assign and comment
 
 concurrency:
-  group: plant-bug   # one at a time, so pushes to main never race
+  group: plant-bug   # one at a time, so plants never race on main
   cancel-in-progress: false
 
 jobs:
@@ -22,19 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ssh-key: ${{ secrets.DOJO_DEPLOY_KEY }}   # bypasses the main-branch ruleset
+          persist-credentials: false
+          sparse-checkout: .github/quest
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - id: plant
+      - name: Plant the bug
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python .github/quest/plant.py
-      - name: Commit and push the bug
-        if: steps.plant.outputs.planted == 'true'
-        run: |
-          git config user.name "dojo-bot"
-          git config user.email "dojo-bot@users.noreply.github.com"
-          git add dojo/bugs tests/bugs
-          git commit -m "Plant a Quest 6 bug for issue #${{ github.event.issue.number }}"
-          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

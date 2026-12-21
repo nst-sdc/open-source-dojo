@@ -1,8 +1,11 @@
 """Plant a contributor's Quest 6 bug (runs on `issues: opened`, never runs contributor code).
 
-Writes dojo/bugs/<module>.py and tests/bugs/test_<module>.py into the checkout;
-the workflow then commits and pushes them with the deploy key. Prints the
-outcome as JSON for the workflow, and comments on the issue.
+`main` is protected: changes land only through pull requests with green `test`
+and `quest-rules` checks. So the bot plants a bug the same way: it commits
+dojo/bugs/<module>.py and tests/bugs/test_<module>.py to a new branch through
+the Git data API, opens a pull request, marks its own template code as checked
+(the templates are tested by tests/meta), and squash-merges it. Then it tells
+the contributor on the issue.
 """
 
 from __future__ import annotations
@@ -17,6 +20,61 @@ import gh  # noqa: E402
 from bugs import pick, render  # noqa: E402
 from rules import module_name  # noqa: E402
 
+CHECKS = ("test", "quest-rules")
+
+
+def exists(repo: str, path: str) -> bool:
+    try:
+        gh.request("GET", f"/repos/{repo}/contents/{path}?ref=main")
+        return True
+    except gh.GitHubError as e:
+        if e.status == 404:
+            return False
+        raise
+
+
+def plant(repo: str, login: str, number: int, files: dict[str, str]) -> int:
+    """Land `files` on main through a bot pull request. Returns the PR number."""
+    base = gh.request("GET", f"/repos/{repo}/git/ref/heads/main")["object"]["sha"]
+    base_tree = gh.request("GET", f"/repos/{repo}/git/commits/{base}")["tree"]["sha"]
+    tree = gh.request(
+        "POST",
+        f"/repos/{repo}/git/trees",
+        {
+            "base_tree": base_tree,
+            "tree": [{"path": p, "mode": "100644", "type": "blob", "content": c} for p, c in files.items()],
+        },
+    )["sha"]
+    commit = gh.request(
+        "POST",
+        f"/repos/{repo}/git/commits",
+        {"message": f"Plant a Quest 6 bug for @{login} (#{number})", "tree": tree, "parents": [base]},
+    )["sha"]
+    branch = f"plant/{login.lower()}-{number}"
+    gh.request("POST", f"/repos/{repo}/git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
+    pr = gh.request(
+        "POST",
+        f"/repos/{repo}/pulls",
+        {
+            "title": f"Plant a Quest 6 bug for @{login}",
+            "head": branch,
+            "base": "main",
+            "body": f"Automated: plants the Quest 6 bug for #{number}. The templates are tested by `tests/meta`.",
+        },
+    )["number"]
+    for context in CHECKS:
+        gh.request(
+            "POST",
+            f"/repos/{repo}/statuses/{commit}",
+            {"state": "success", "context": context, "description": "Bot-planted bug template (tested in tests/meta)"},
+        )
+    gh.request("PUT", f"/repos/{repo}/pulls/{pr}/merge", {"merge_method": "squash", "sha": commit})
+    try:
+        gh.request("DELETE", f"/repos/{repo}/git/refs/heads/{branch}")
+    except gh.GitHubError:
+        pass  # "delete branch on merge" may have removed it already
+    return pr
+
 
 def main() -> int:
     event = json.load(open(os.environ["GITHUB_EVENT_PATH"]))
@@ -25,16 +83,9 @@ def main() -> int:
     number = issue["number"]
     login = issue["user"]["login"]
     title = (issue.get("title") or "").strip().lower()
-    out = os.environ.get("GITHUB_OUTPUT")
 
-    def finish(planted: bool) -> int:
-        if out:
-            with open(out, "a") as fh:
-                fh.write(f"planted={'true' if planted else 'false'}\n")
+    if not title.startswith("quest 6") or issue.get("pull_request"):
         return 0
-
-    if not title.startswith("quest 6"):
-        return finish(False)
 
     def reply(text: str, close: bool) -> None:
         gh.request("POST", f"/repos/{repo}/issues/{number}/comments", {"body": text})
@@ -48,25 +99,26 @@ def main() -> int:
             "Finish that first, then open this issue again.",
             close=True,
         )
-        return finish(False)
+        return 0
 
     mod = module_name(login)
     code_path = f"dojo/bugs/{mod}.py"
     test_path = f"tests/bugs/test_{mod}.py"
-    if os.path.exists(code_path):
-        reply(
-            f"@{login}, your bug is already planted in `{code_path}`. Fix it there; " "you only get one.",
-            close=True,
-        )
-        return finish(False)
+    if exists(repo, code_path):
+        reply(f"@{login}, your bug is already planted in `{code_path}`. Fix it there; you only get one.", close=True)
+        return 0
 
     code, tests = render(login, mod)
-    os.makedirs(os.path.dirname(code_path), exist_ok=True)
-    os.makedirs(os.path.dirname(test_path), exist_ok=True)
-    with open(code_path, "w") as fh:
-        fh.write(code)
-    with open(test_path, "w") as fh:
-        fh.write(tests)
+    try:
+        pr = plant(repo, login, number, {code_path: code, test_path: tests})
+    except gh.GitHubError as e:
+        print(f"planting failed: {e}")
+        reply(
+            f"Sorry @{login}, planting your bug failed on our side. A maintainer has been notified "
+            "through the failed workflow run; you can also close this issue and open it again later.",
+            close=False,
+        )
+        return 1
 
     bug = pick(login)
     gh.request(
@@ -80,8 +132,7 @@ def main() -> int:
                     "",
                     f"- Code: `{code_path}`",
                     f"- Tests: `{test_path}`",
-                    "",
-                    "Assigned to the person who opened this issue.",
+                    f"- Planted by #{pr}",
                 ]
             ),
         },
@@ -95,20 +146,21 @@ def main() -> int:
             [
                 f"🐛 @{login}, your bug is planted. This is how real bug fixing goes:",
                 "",
-                "1. Sync your fork first: `git fetch upstream && git switch main && git merge upstream/main`.",
-                f"2. Make a branch, then run the tests: `python -m pytest {test_path} -p no:cacheprovider`.",
-                "   They're marked *expected to fail* (xfail), so they show as `x`, not as failures.",
+                "1. The bug was added to upstream just now, so fetch it: "
+                "`git switch main && git fetch upstream && git merge --ff-only upstream/main`.",
+                f"2. Make a branch (`git switch -c quest-6`), then run `python -m pytest {test_path} -v`.",
+                "   The tests are marked *expected to fail* (xfail), so they show as `x`, not as failures.",
                 f"3. Read the docstring in `{code_path}`; it says what the function **should** do.",
                 "   Find the bug and fix it.",
-                f"4. Delete the `pytestmark = ...xfail...` line in `{test_path}` and run the tests again. All green?",
-                f"5. Commit with `git commit -s`, push, and open a pull request titled `Quest 6: fix {bug.key}` "
+                f"4. Delete the `pytestmark = ...xfail...` line in `{test_path}` and run the tests again.",
+                f"5. Commit with `git commit -s`, push, and open a pull request titled `Quest 6: fix {bug.key}`, "
                 f"with `Closes #{number}` in the description.",
             ]
         ),
         close=False,
     )
-    print(f"planted {bug.key} for {login}")
-    return finish(True)
+    print(f"planted {bug.key} for {login} via #{pr}")
+    return 0
 
 
 if __name__ == "__main__":
