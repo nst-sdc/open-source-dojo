@@ -1,13 +1,23 @@
-"""Judge a quest pull request (runs from pull_request_target, never runs PR code).
+"""Judge quest pull requests. Never runs a contributor's code.
 
-Reads the PR through the API, applies rules.check, then:
-  * sets the `quest-rules` commit status on the PR head (a required check),
+nst-sdc does not allow `pull_request_target`, so this runs from `main` in two ways:
+
+  * `workflow_run`, after the `test` workflow finishes for a pull request:
+    judges the open pull requests whose head is that commit.
+  * every five minutes (and on demand): a sweep that reads every open pull
+    request in one GraphQL query and judges only those whose head, title,
+    description or labels changed since the last verdict, or that have none
+    yet. A short fingerprint of those is kept in the status description.
+
+For each pull request it reads the PR through the API, applies rules.check, then:
   * labels the PR with its quest and keeps one bot comment up to date,
-  * turns on auto-merge when the rules pass, so GitHub merges it once tests pass too.
+  * turns on auto-merge when the rules pass, so GitHub merges it once tests pass too,
+  * sets the `quest-rules` commit status on the PR head (a required check), last.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -21,34 +31,100 @@ MARKER = "<!-- dojo-quest-bot -->"
 STATUS_CONTEXT = "quest-rules"
 MAINTENANCE_LABEL = "maintenance"
 
+OPEN_PRS = """query($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: 50, after: $cursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title body headRefOid
+        author { __typename login }
+        labels(first: 20) { nodes { name } }
+        commits(last: 1) { nodes { commit { status { context(name: "quest-rules") { description } } } } }
+      }
+    }
+  }
+}"""
+
+
+def fingerprint(head: str, title: str, body: str, labels: list[str]) -> str:
+    """Changes whenever anything the verdict depends on changes (quest-N labels are the bot's own)."""
+    own = sorted(lbl for lbl in labels if not lbl.startswith("quest-"))
+    raw = "\n".join([head, title or "", body or "", ",".join(own)])
+    return hashlib.sha256(raw.encode()).hexdigest()[:10]
+
+
+def open_prs(repo: str) -> list[dict]:
+    owner, name = repo.split("/")
+    out: list[dict] = []
+    cursor = None
+    for _ in range(20):
+        page = gh.graphql(OPEN_PRS, {"owner": owner, "name": name, "cursor": cursor})["repository"]["pullRequests"]
+        out.extend(page["nodes"])
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        cursor = page["pageInfo"]["endCursor"]
+    return out
+
+
+def needs_judging(node: dict, fp: str) -> bool:
+    commits = node["commits"]["nodes"]
+    status = commits[0]["commit"]["status"] if commits else None
+    desc = ((status or {}).get("context") or {}).get("description") or ""
+    return not desc.endswith(f"[{fp}]")
+
 
 def main() -> int:
     event = json.load(open(os.environ["GITHUB_EVENT_PATH"]))
     repo = os.environ["GITHUB_REPOSITORY"]
-    pr = event["pull_request"]
-    number = pr["number"]
+    only_sha = None
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_run":
+        run = event["workflow_run"]
+        if run.get("event") != "pull_request":
+            print("test ran for a push, not a pull request; nothing to judge")
+            return 0
+        only_sha = run["head_sha"]
+
+    judged = 0
+    for node in open_prs(repo):
+        if (node.get("author") or {}).get("__typename") == "Bot":
+            continue
+        labels = [lbl["name"] for lbl in node["labels"]["nodes"]]
+        fp = fingerprint(node["headRefOid"], node["title"], node["body"], labels)
+        if only_sha is not None and node["headRefOid"] != only_sha:
+            continue
+        if only_sha is None and not needs_judging(node, fp):
+            continue
+        try:
+            judge(repo, node["number"], fp)
+            judged += 1
+        except gh.GitHubError as e:
+            print(f"#{node['number']}: {e}")
+    print(f"judged {judged} pull request(s)")
+    return 0
+
+
+def set_status(repo: str, sha: str, ok: bool, text: str, fp: str) -> None:
+    gh.request(
+        "POST",
+        f"/repos/{repo}/statuses/{sha}",
+        {"state": "success" if ok else "failure", "context": STATUS_CONTEXT, "description": f"{text[:120]} [{fp}]"},
+    )
+
+
+def judge(repo: str, number: int, fp: str) -> None:
+    pr = gh.request("GET", f"/repos/{repo}/pulls/{number}")
+    if pr.get("state") != "open":
+        return
     login = pr["user"]["login"]
     head_sha = pr["head"]["sha"]
     head_repo = pr["head"]["repo"]["full_name"] if pr["head"].get("repo") else repo
 
-    if pr["user"].get("type") == "Bot" or pr.get("state") != "open":
-        print("Not a contributor PR; nothing to judge.")
-        return 0
-
     if MAINTENANCE_LABEL in {lbl["name"] for lbl in pr.get("labels", [])}:
         # Only people with triage access or more can add labels, so this marks a maintainer's change.
-        gh.request(
-            "POST",
-            f"/repos/{repo}/statuses/{head_sha}",
-            {
-                "state": "success",
-                "context": STATUS_CONTEXT,
-                "description": "Maintenance change: reviewed by a maintainer, not a quest",
-            },
-        )
         disable_auto_merge(pr["node_id"])
-        print("maintenance PR: not judged as a quest")
-        return 0
+        set_status(repo, head_sha, True, "Maintenance change: reviewed by a maintainer, not a quest", fp)
+        print(f"#{number}: maintenance PR, not judged as a quest")
+        return
 
     raw_files = gh.paged(f"/repos/{repo}/pulls/{number}/files")
     files = [ChangedFile(f["filename"], f["status"], f.get("changes", 0)) for f in raw_files]
@@ -86,28 +162,20 @@ def main() -> int:
                 pass
         gh.request("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [f"quest-{verdict.quest}"]})
 
-    gh.request(
-        "POST",
-        f"/repos/{repo}/statuses/{head_sha}",
-        {
-            "state": "success" if verdict.ok else "failure",
-            "context": STATUS_CONTEXT,
-            "description": (
-                f"Quest {verdict.quest}: rules pass"
-                if verdict.ok
-                else f"{len(verdict.problems)} thing(s) to fix; see the bot comment"
-            )[:140],
-        },
-    )
-
     gh.upsert_comment(repo, number, MARKER, comment(login, verdict, done))
 
     if verdict.ok:
         enable_auto_merge(repo, number, pr["node_id"])
     else:
         disable_auto_merge(pr["node_id"])
-    print(json.dumps({"quest": verdict.quest, "ok": verdict.ok, "problems": verdict.problems}, indent=1))
-    return 0
+    summary = (
+        f"Quest {verdict.quest}: rules pass"
+        if verdict.ok
+        else f"{len(verdict.problems)} thing(s) to fix; see the bot comment"
+    )
+    # Last, so a verdict is only recorded (and its fingerprint skipped by the sweep) once everything else is done.
+    set_status(repo, head_sha, verdict.ok, summary, fp)
+    print(f"#{number}: " + json.dumps({"quest": verdict.quest, "ok": verdict.ok, "problems": verdict.problems}))
 
 
 def comment(login: str, verdict, done: set[int]) -> str:
@@ -139,8 +207,8 @@ def comment(login: str, verdict, done: set[int]) -> str:
                 lines += ["", "Files for this quest: " + ", ".join(f"`{p}`" for p in want) + "."]
         lines += [
             "",
-            "Push fixes to the same branch; I check again on every push. Edit the title or "
-            "description and I re-check too. No need to open a new pull request.",
+            "Push fixes to the same branch; I check again once the tests finish. If you only edit the "
+            "title or description, I re-check within a few minutes. No need to open a new pull request.",
         ]
     lines += ["", f"<sub>Quests cleared so far: {len(done)}/{LAST_QUEST}</sub>"]
     return "\n".join(lines)

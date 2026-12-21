@@ -8,13 +8,23 @@ both required checks pass. This is the one-time setup.
 | Workflow | Trigger | Token | Runs contributor code? |
 |---|---|---|---|
 | `test.yml` | `pull_request` | read-only | **Yes**: lint, format, pytest |
-| `quest.yml` | `pull_request_target` | write | **No**: reads the PR through the API, parses Python with `ast` |
+| `quest.yml` | `workflow_run` after `test`, plus a sweep every 5 min | write | **No**: runs `main`'s code, reads the PR through the API, parses Python with `ast` |
 | `plant-bug.yml` | `issues: opened` | write | **No**: lands our own bug templates through a bot pull request |
 
 `quest.yml` sets a `quest-rules` commit status on the PR head, labels the PR
 `quest-N`, keeps one bot comment up to date, and turns auto-merge on or off.
 GitHub merges the PR (squash) once `test` and `quest-rules` are both green for the
-same commit. The NST tracker reads merged PRs with `quest-N` labels to tick the
+same commit.
+
+nst-sdc blocks `pull_request_target`, so the judge runs when `test` finishes for a
+pull request (`workflow_run`), and a sweep every five minutes re-judges PRs whose
+title, description or labels changed. Each verdict's status ends in a short
+fingerprint like `[3fa2c91b0d]`, so the sweep skips PRs that haven't changed.
+Scheduled runs can be a few minutes late, and GitHub pauses them after 60 days
+with no activity in the repo. Run **Actions → quest → Run workflow** to judge
+everything now.
+
+The NST tracker reads merged PRs with `quest-N` labels to tick the
 roadmap.
 
 Never add a step to `quest.yml` that checks out or runs the pull request's code:
@@ -29,7 +39,7 @@ that workflow holds a write token.
    **Require approval for first-time contributors who are new to GitHub**. A stricter
    choice makes every student's first `test` run wait for a maintainer to click
    *Approve and run*, and auto-merge waits with it.
-4. **Settings → Rules → Rulesets → New branch ruleset** for `main`, with no bypass:
+4. **Settings → Rules → Rulesets → New branch ruleset** for `main`; only the repository admin may bypass, and only through a pull request:
    - Require a pull request before merging (0 approvals, squash only).
    - Require status checks to pass: **`test`** and **`quest-rules`**.
    - Block force pushes and deletion.
