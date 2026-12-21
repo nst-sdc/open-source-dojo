@@ -1,0 +1,33 @@
+# Runs the contributor's code: tests, lint and format. Read-only token, no secrets.
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: pip install pytest==8.3.4 ruff==0.8.6
+      - name: Lint (ruff check)
+        run: ruff check .
+      - name: Format (ruff format --check)
+        run: ruff format --check .
+      - name: Tests
+        run: python -m pytest -p no:cacheprovider

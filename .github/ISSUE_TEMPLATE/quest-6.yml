@@ -1,0 +1,16 @@
+name: "Quest 6: give me a bug"
+description: Ask the bot to plant your personal Quest 6 bug (after Quest 5 is merged).
+title: "Quest 6: give me a bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit this as it is. The bot plants a bug for you, renames this issue and
+        assigns it to you, usually within a minute. Leave the title as it is.
+  - type: checkboxes
+    id: ready
+    attributes:
+      label: Before you start
+      options:
+        - label: My Quest 5 pull request is merged.
+          required: true
