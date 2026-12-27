@@ -225,4 +225,4 @@ def render(login: str, module: str) -> tuple[str, str]:
         "# expected to fail, so they don't turn CI red while the bug is still here.\n"
         'pytestmark = pytest.mark.xfail(reason="Quest 6: this bug is yours to fix")\n\n\n'
     )
-    return code, tests
+    return code, tests + bug.tests

@@ -252,6 +252,14 @@ def test_render_names_the_module():
     assert '"""Planted bug for @Ada-Dev' in code
 
 
+@pytest.mark.parametrize("login", ["ada-dev", "user1", "user2", "user3", "user4", "user5"])
+def test_render_includes_the_bug_tests(login):
+    # A planted test file with no test functions lets a "fix" pass without proving anything.
+    _, tests = bugs.render(login, "m")
+    assert bugs.pick(login).tests in tests
+    assert "def test_" in tests
+
+
 TEMPLATE = open(Path(__file__).resolve().parents[2] / ".github" / "PULL_REQUEST_TEMPLATE.md").read()
 
 
