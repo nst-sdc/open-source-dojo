@@ -249,6 +249,14 @@ def test_render_names_the_module():
     code, tests = bugs.render("Ada-Dev", "ada_dev")
     assert "from dojo.bugs.ada_dev import" in tests
     assert "pytest.mark.xfail(" in tests
+
+
+@pytest.mark.parametrize("login", ["ada-dev", "user1", "user2", "user3", "user4", "user5"])
+def test_render_includes_the_bug_tests(login):
+    # A planted test file with no test functions lets a "fix" pass without proving anything.
+    _, tests = bugs.render(login, "m")
+    assert bugs.pick(login).tests in tests
+    assert "def test_" in tests
     assert '"""Planted bug for @Ada-Dev' in code
 
 

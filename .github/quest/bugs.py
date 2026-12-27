@@ -224,5 +224,6 @@ def render(login: str, module: str) -> tuple[str, str]:
         "# Delete the next line once you've fixed the bug. It marks these tests as\n"
         "# expected to fail, so they don't turn CI red while the bug is still here.\n"
         'pytestmark = pytest.mark.xfail(reason="Quest 6: this bug is yours to fix")\n\n\n'
+        + bug.tests
     )
     return code, tests
