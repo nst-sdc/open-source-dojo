@@ -152,7 +152,8 @@ def main() -> int:
                 "   The tests are marked *expected to fail* (xfail), so they show as `x`, not as failures.",
                 f"3. Read the docstring in `{code_path}`; it says what the function **should** do.",
                 "   Find the bug and fix it.",
-                f"4. Delete the `pytestmark = ...xfail...` line in `{test_path}` and run the tests again.",
+                f"4. Delete the `pytestmark = ...xfail...` line and the `import pytest` line in `{test_path}`, "
+                "then run the tests again.",
                 f"5. Commit with `git commit -s`, push, and open a pull request titled `Quest 6: fix {bug.key}`, "
                 f"with `Closes #{number}` in the description.",
             ]

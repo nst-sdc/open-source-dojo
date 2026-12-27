@@ -51,11 +51,12 @@ pull request. Every rule here is checked by the bot.
 
 ## Quest 6: fix your planted bug
 
+- A merged sample to read first: [#16](https://github.com/nst-sdc/open-source-dojo/pull/16).
 - Open an issue with the **Quest 6: give me a bug** template. The bot plants a bug
   just for you in `dojo/bugs/<module>.py`, with tests that are marked as expected to
   fail, and assigns the issue to you.
 - Sync your fork, fix the function so it does what its docstring says, delete the
-  `pytestmark = ...xfail...` line, and make the tests pass.
+  `pytestmark = ...xfail...` line and the now unused `import pytest`, and make the tests pass.
 - Open a pull request titled `Quest 6: fix <function>` with `Closes #<issue>` in the
   description.
 

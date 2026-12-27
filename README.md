@@ -42,7 +42,7 @@ for each are in [CONTRIBUTING.md](CONTRIBUTING.md).
 | 3. Draw your avatar | `avatars/<username>.svg` | non-code contributions under a project's rules | [#9](https://github.com/nst-sdc/open-source-dojo/pull/9) |
 | 4. Test existing code | `tests/community/test_<module>.py` | running tests and lint locally, reading code you didn't write | [#10](https://github.com/nst-sdc/open-source-dojo/pull/10) |
 | 5. Add a function with its test | `dojo/contrib/<module>.py` and `tests/contrib/test_<module>.py` | a full code contribution: type hints, docstrings, tests | [#11](https://github.com/nst-sdc/open-source-dojo/pull/11) |
-| 6. Fix your planted bug | `dojo/bugs/<module>.py` and its test | issues, `Closes #N`, syncing with upstream | coming soon |
+| 6. Fix your planted bug | `dojo/bugs/<module>.py` and its test | issues, `Closes #N`, syncing with upstream | [#16](https://github.com/nst-sdc/open-source-dojo/pull/16) |
 
 **Read the sample before you start a quest.** Open it and look at three tabs: the
 description (Conversation), the commit message (Commits) and exactly which files
@@ -657,7 +657,8 @@ pull request closes it.
    ```
 4. Read the function's docstring: it says what the function **should** do. Find the bug
    and fix it.
-5. Delete the `pytestmark = pytest.mark.xfail(...)` line in the test file. Run the tests
+5. Delete the `pytestmark = pytest.mark.xfail(...)` line in the test file, and the
+   `import pytest` line above it: nothing uses it any more, and lint rejects unused imports. Run the tests
    again; they must pass for real now.
 6. Commit with `-s`, push, and open a PR titled `Quest 6: fix <function name>`. In the
    description write `Closes #<issue number>`. When the PR merges, GitHub closes the
