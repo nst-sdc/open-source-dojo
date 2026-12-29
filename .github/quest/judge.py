@@ -36,7 +36,7 @@ OPEN_PRS = """query($owner: String!, $name: String!, $cursor: String) {
     pullRequests(states: OPEN, first: 50, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title body headRefOid
+        number title body headRefOid baseRefName
         author { __typename login }
         labels(first: 20) { nodes { name } }
         commits(last: 1) { nodes { commit { status { context(name: "quest-rules") { description } } } } }
@@ -46,10 +46,10 @@ OPEN_PRS = """query($owner: String!, $name: String!, $cursor: String) {
 }"""
 
 
-def fingerprint(head: str, title: str, body: str, labels: list[str]) -> str:
+def fingerprint(head: str, title: str, body: str, labels: list[str], base: str = "") -> str:
     """Changes whenever anything the verdict depends on changes (quest-N labels are the bot's own)."""
     own = sorted(lbl for lbl in labels if not lbl.startswith("quest-"))
-    raw = "\n".join([head, title or "", body or "", ",".join(own)])
+    raw = "\n".join([head, title or "", body or "", ",".join(own), base or ""])
     return hashlib.sha256(raw.encode()).hexdigest()[:10]
 
 
@@ -89,7 +89,7 @@ def main() -> int:
         if (node.get("author") or {}).get("__typename") == "Bot":
             continue
         labels = [lbl["name"] for lbl in node["labels"]["nodes"]]
-        fp = fingerprint(node["headRefOid"], node["title"], node["body"], labels)
+        fp = fingerprint(node["headRefOid"], node["title"], node["body"], labels, node.get("baseRefName") or "")
         if only_sha is not None and node["headRefOid"] != only_sha:
             continue
         if only_sha is None and not needs_judging(node, fp):
@@ -103,12 +103,12 @@ def main() -> int:
     return 0
 
 
-def set_status(repo: str, sha: str, ok: bool, text: str, fp: str) -> None:
-    gh.request(
-        "POST",
-        f"/repos/{repo}/statuses/{sha}",
-        {"state": "success" if ok else "failure", "context": STATUS_CONTEXT, "description": f"{text[:120]} [{fp}]"},
-    )
+def set_status(repo: str, sha: str, ok: bool, text: str, fp: str, url: str = "") -> None:
+    """`url` is where a click on the check goes: the bot's comment, so the feedback is one click away."""
+    data = {"state": "success" if ok else "failure", "context": STATUS_CONTEXT, "description": f"{text[:120]} [{fp}]"}
+    if url:
+        data["target_url"] = url
+    gh.request("POST", f"/repos/{repo}/statuses/{sha}", data)
 
 
 def judge(repo: str, number: int, fp: str) -> None:
@@ -148,6 +148,8 @@ def judge(repo: str, number: int, fp: str) -> None:
         contents=contents,
         commit_messages=commits,
         done=done,
+        base=pr["base"]["ref"],
+        default_branch=pr["base"]["repo"]["default_branch"],
     )
 
     if verdict.quest in QUESTS:
@@ -162,7 +164,7 @@ def judge(repo: str, number: int, fp: str) -> None:
                 pass
         gh.request("POST", f"/repos/{repo}/issues/{number}/labels", {"labels": [f"quest-{verdict.quest}"]})
 
-    gh.upsert_comment(repo, number, MARKER, comment(login, verdict, done))
+    comment_url = gh.upsert_comment(repo, number, MARKER, comment(login, verdict, done))
 
     if verdict.ok:
         enable_auto_merge(repo, number, pr["node_id"])
@@ -174,7 +176,7 @@ def judge(repo: str, number: int, fp: str) -> None:
         else f"{len(verdict.problems)} thing(s) to fix; see the bot comment"
     )
     # Last, so a verdict is only recorded (and its fingerprint skipped by the sweep) once everything else is done.
-    set_status(repo, head_sha, verdict.ok, summary, fp)
+    set_status(repo, head_sha, verdict.ok, summary, fp, comment_url)
     print(f"#{number}: " + json.dumps({"quest": verdict.quest, "ok": verdict.ok, "problems": verdict.problems}))
 
 

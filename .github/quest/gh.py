@@ -84,9 +84,12 @@ def ensure_label(repo: str, name: str, color: str, description: str) -> None:
             raise
 
 
-def upsert_comment(repo: str, number: int, marker: str, body: str) -> None:
+def upsert_comment(repo: str, number: int, marker: str, body: str) -> str:
+    """Write the bot's one comment on a pull request and return its web address."""
     for c in paged(f"/repos/{repo}/issues/{number}/comments"):
         if marker in (c.get("body") or "") and c.get("user", {}).get("type") == "Bot":
-            request("PATCH", f"/repos/{repo}/issues/comments/{c['id']}", {"body": body})
-            return
-    request("POST", f"/repos/{repo}/issues/{number}/comments", {"body": body})
+            saved = request("PATCH", f"/repos/{repo}/issues/comments/{c['id']}", {"body": body})
+            break
+    else:
+        saved = request("POST", f"/repos/{repo}/issues/{number}/comments", {"body": body})
+    return saved.get("html_url", "") if isinstance(saved, dict) else ""
