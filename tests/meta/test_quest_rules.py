@@ -17,7 +17,7 @@ DESC = (
 )
 
 
-def judge(title, files, contents=None, *, done=(), login="Ada-Dev", body=DESC, commits=SIGNED):
+def judge(title, files, contents=None, *, done=(), login="Ada-Dev", body=DESC, commits=SIGNED, base="", default="main"):
     return check(
         login=login,
         title=title,
@@ -26,7 +26,24 @@ def judge(title, files, contents=None, *, done=(), login="Ada-Dev", body=DESC, c
         contents=contents or {},
         commit_messages=commits,
         done=set(done),
+        base=base,
+        default_branch=default,
     )
+
+
+def test_wrong_base_branch_is_the_only_problem():
+    # Against an old branch GitHub lists files the author never touched; the bot must not blame them.
+    files = [("contributors/ada-dev.md", "added", 3), (".github/quest/bugs.py", "modified", 2)]
+    v = judge("Quest 1: Ada", files, base="quest-1")
+    assert not v.ok
+    assert len(v.problems) == 1
+    assert "`quest-1`" in v.problems[0] and "`main`" in v.problems[0]
+
+
+def test_default_base_branch_is_judged_normally():
+    files = [(".github/quest/bugs.py", "modified", 2)]
+    v = judge("Quest 1: Ada", files, base="main")
+    assert not any("targets" in p for p in v.problems)
 
 
 def test_module_name():

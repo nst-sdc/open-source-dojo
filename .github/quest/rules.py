@@ -121,6 +121,8 @@ def check(
     contents: dict[str, str],
     commit_messages: list[str],
     done: set[int],
+    base: str = "",
+    default_branch: str = "",
 ) -> Verdict:
     """Judge one pull request. `contents` maps each added/modified path to its new text."""
     m = TITLE_RE.match(title.strip())
@@ -142,6 +144,16 @@ def check(
     missing = [q for q in sorted(QUESTS) if q < quest and q not in done]
     if missing:
         v.problems.append(f"Quests are done in order. Clear Quest {missing[0]} ({QUESTS[missing[0]]}) first.")
+        return v
+
+    if base and default_branch and base != default_branch:
+        # Against another branch the file list holds everything that branch lacks, so judging it would
+        # blame the author for files they never touched. Say the one thing that fixes it.
+        v.problems.append(
+            f"This pull request targets the `{base}` branch. It must target `{default_branch}`. "
+            f"Click **Edit** next to the title, change the base from `{base}` to `{default_branch}`, "
+            "and save. Your commits stay as they are; I check again within a few minutes."
+        )
         return v
 
     total = sum(f.changes for f in files)
