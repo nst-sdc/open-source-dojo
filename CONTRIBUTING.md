@@ -5,12 +5,14 @@ pull request. Every rule here is checked by the bot.
 
 ## Quest 1: add your name
 
+- A merged sample to read first: [#6](https://github.com/nst-sdc/open-source-dojo/pull/6).
 - Add one new file: `contributors/<username>.md`.
 - Start with a heading (`# Your Name`) and write at least one line about yourself.
 - Keep it under 2 KB. No sign-off needed yet.
 
 ## Quest 2: write a glossary entry
 
+- A merged sample to read first: [#8](https://github.com/nst-sdc/open-source-dojo/pull/8).
 - Add one new file: `docs/glossary/<term>.md`, named in lowercase words joined by
   hyphens (`merge-conflict.md`). Pick a term nobody has written yet; check the folder.
 - Heading first, then explain it in at least 25 words, the way you'd explain it to a
@@ -21,6 +23,7 @@ pull request. Every rule here is checked by the bot.
 
 ## Quest 3: draw your avatar
 
+- A merged sample to read first: [#9](https://github.com/nst-sdc/open-source-dojo/pull/9).
 - Add `avatars/<username>.svg`, a small drawing made of plain shapes.
 - It must start with `<svg`, have a `viewBox` (for example `viewBox="0 0 64 64"`) and
   stay under 10 KB.
@@ -29,6 +32,7 @@ pull request. Every rule here is checked by the bot.
 
 ## Quest 4: test existing code
 
+- A merged sample to read first: [#10](https://github.com/nst-sdc/open-source-dojo/pull/10).
 - Add `tests/community/test_<module>.py` with tests for a function in
   `dojo/text.py` or `dojo/numbers.py` that isn't well tested yet (look at `tests/`).
 - Import what you test (`from dojo.numbers import lcm`); every `test_` function needs
@@ -37,6 +41,7 @@ pull request. Every rule here is checked by the bot.
 
 ## Quest 5: add a function with its test
 
+- A merged sample to read first: [#11](https://github.com/nst-sdc/open-source-dojo/pull/11).
 - Add `dojo/contrib/<module>.py` with at least one function, and
   `tests/contrib/test_<module>.py` that tests every function in it.
 - Each function needs type hints and a docstring. Only standard maths and text
@@ -46,11 +51,12 @@ pull request. Every rule here is checked by the bot.
 
 ## Quest 6: fix your planted bug
 
+- A merged sample to read first: [#16](https://github.com/nst-sdc/open-source-dojo/pull/16).
 - Open an issue with the **Quest 6: give me a bug** template. The bot plants a bug
   just for you in `dojo/bugs/<module>.py`, with tests that are marked as expected to
   fail, and assigns the issue to you.
 - Sync your fork, fix the function so it does what its docstring says, delete the
-  `pytestmark = ...xfail...` line, and make the tests pass.
+  `pytestmark = ...xfail...` line and the now unused `import pytest`, and make the tests pass.
 - Open a pull request titled `Quest 6: fix <function>` with `Closes #<issue>` in the
   description.
 
