@@ -6,3 +6,4 @@ your pull requests ask it to take your commits. In your clone it is a remote you
 yourself, by convention named `upstream`, next to `origin`, which is your fork.
 
 Source: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/configuring-a-remote-repository-for-a-fork
+upstream
