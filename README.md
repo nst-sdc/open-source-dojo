@@ -42,7 +42,7 @@ for each are in [CONTRIBUTING.md](CONTRIBUTING.md).
 | 3. Draw your avatar | `avatars/<username>.svg` | non-code contributions under a project's rules | [#9](https://github.com/nst-sdc/open-source-dojo/pull/9) |
 | 4. Test existing code | `tests/community/test_<module>.py` | running tests and lint locally, reading code you didn't write | [#10](https://github.com/nst-sdc/open-source-dojo/pull/10) |
 | 5. Add a function with its test | `dojo/contrib/<module>.py` and `tests/contrib/test_<module>.py` | a full code contribution: type hints, docstrings, tests | [#11](https://github.com/nst-sdc/open-source-dojo/pull/11) |
-| 6. Fix your planted bug | `dojo/bugs/<module>.py` and its test | issues, `Closes #N`, syncing with upstream | [#16](https://github.com/nst-sdc/open-source-dojo/pull/16) |
+| 6. Fix a bug | `dojo/bugs/<module>.py` | reporting a bug in an issue, `Closes #N`, syncing with upstream | [#16](https://github.com/nst-sdc/open-source-dojo/pull/16) |
 
 **Read the sample before you start a quest.** Open it and look at three tabs: the
 description (Conversation), the commit message (Commits) and exactly which files
@@ -635,31 +635,40 @@ python -m pytest tests/community/test_ada_dev.py -v
 
 ## 11. Quest 6
 
-Quest 6 is how real bug fixing works: there's an issue, it's assigned to you, and your
-pull request closes it.
+Quest 6 is how real bug fixing works: someone reports a bug in an issue, and a pull
+request fixes it and closes the issue. Here you do both halves.
 
-1. Open an issue with the **Quest 6: give me a bug** template
-   ([Issues](https://github.com/nst-sdc/open-source-dojo/issues) → **New issue**). The
-   bot plants a bug just for you in `dojo/bugs/<module>.py`, adds tests that are marked
-   as *expected to fail*, renames the issue and assigns it to you.
-2. **The bug was added to upstream after you forked**, so your local `main` doesn't have
-   it yet. Fetching is how you get it:
+The folder `dojo/bugs/broken/` holds a few small functions, each with one bug. They
+stay broken on purpose so everyone can practise, which is why you fix a **copy**.
+
+1. **These files may have been added after you forked**, so bring your `main` up to date first:
    ```bash
    git switch main
    git fetch upstream
    git merge --ff-only upstream/main
-   ls dojo/bugs/                      # your file is there now
+   ls dojo/bugs/broken/               # pick any one
    git switch -c quest-6
    ```
-3. Run the tests. They show as `x` (expected failure), not as errors:
+2. Find the bug. Read the function's docstring: it says what the function **should**
+   do. Then run it and look for a call where it does something else:
    ```bash
-   python -m pytest tests/bugs/test_<module>.py -v
+   python -c "from dojo.bugs.broken.mean import mean; print(mean([2, 4, 6]))"
    ```
-4. Read the function's docstring: it says what the function **should** do. Find the bug
-   and fix it.
-5. Delete the `pytestmark = pytest.mark.xfail(...)` line in the test file, and the
-   `import pytest` line above it: nothing uses it any more, and lint rejects unused imports. Run the tests
-   again; they must pass for real now.
+3. Report it. Open an issue with the **Quest 6: report a bug** template
+   ([Issues](https://github.com/nst-sdc/open-source-dojo/issues) → **New issue**):
+   which function, what you ran, what you expected, what you got. Note the issue's number.
+4. Fix your own copy. `<module>` is your GitHub username in lowercase with `-` turned
+   into `_`, the same name you used in Quest 5:
+   ```bash
+   cp dojo/bugs/broken/mean.py dojo/bugs/<module>.py
+   ```
+   Fix the bug in `dojo/bugs/<module>.py`. Keep the function's name. Leave the file in
+   `broken/` untouched.
+5. Run the tests. You don't write any for this quest: `tests/bugs/test_fixes.py` finds
+   your file and checks it.
+   ```bash
+   python -m pytest tests/bugs -v
+   ```
 6. Commit with `-s`, push, and open a PR titled `Quest 6: fix <function name>`. In the
    description write `Closes #<issue number>`. When the PR merges, GitHub closes the
    issue for you.

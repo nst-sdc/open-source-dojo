@@ -49,14 +49,15 @@ pull request. Every rule here is checked by the bot.
 - Ideas: `is_armstrong(n)`, `nth_fibonacci(n)`, `to_roman(n)`, `count_words(text)`,
   `celsius_to_kelvin(c)`. Test the edge cases too: zero, negatives, empty input.
 
-## Quest 6: fix your planted bug
+## Quest 6: fix a bug
 
 - A merged sample to read first: [#16](https://github.com/nst-sdc/open-source-dojo/pull/16).
-- Open an issue with the **Quest 6: give me a bug** template. The bot plants a bug
-  just for you in `dojo/bugs/<module>.py`, with tests that are marked as expected to
-  fail, and assigns the issue to you.
-- Sync your fork, fix the function so it does what its docstring says, delete the
-  `pytestmark = ...xfail...` line and the now unused `import pytest`, and make the tests pass.
+  It was made under the earlier version of this quest, so it edits a file in place; yours adds a new file.
+- Pick one broken function in `dojo/bugs/broken/`, find what it gets wrong, and report
+  it with the **Quest 6: report a bug** issue template.
+- Copy that file to `dojo/bugs/<module>.py` and fix your copy so it does what its
+  docstring says. Do not edit the file in `broken/`, and do not write tests:
+  `tests/bugs/test_fixes.py` checks your copy.
 - Open a pull request titled `Quest 6: fix <function>` with `Closes #<issue>` in the
   description.
 

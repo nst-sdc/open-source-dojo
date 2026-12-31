@@ -194,8 +194,8 @@ def comment(login: str, verdict, done: set[int]) -> str:
             lines += ["", f"**Next:** Quest {after}, {QUESTS[after]}. See the README for how."]
             if after == 6:
                 lines += [
-                    "For Quest 6, open an issue with the **Quest 6: give me a bug** template "
-                    "and the bot plants your bug."
+                    "For Quest 6, pick a broken function in `dojo/bugs/broken/` and report it with the "
+                    "**Quest 6: report a bug** issue template."
                 ]
         else:
             lines += ["", "🏆 That's the last quest. You're ready for a real project's issue tracker."]

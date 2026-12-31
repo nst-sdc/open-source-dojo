@@ -1,12 +1,52 @@
-name: "Quest 6: give me a bug"
-description: Ask the bot to plant your personal Quest 6 bug (after Quest 5 is merged).
-title: "Quest 6: give me a bug"
+name: "Quest 6: report a bug"
+description: Report the bug you found in one of the practice functions (after Quest 5 is merged).
+title: "Quest 6: bug in <function>"
 body:
   - type: markdown
     attributes:
       value: |
-        Submit this as it is. The bot plants a bug for you, renames this issue and
-        assigns it to you, usually within a minute. Leave the title as it is.
+        Pick one file in `dojo/bugs/broken/`, run its function, and report what it gets wrong.
+        Put the function's name in the title. You fix it in your own pull request next,
+        with `Closes #<this issue's number>` in the description.
+  - type: dropdown
+    id: function
+    attributes:
+      label: Which function has the bug?
+      options:
+        - mean
+        - is_leap_year
+        - clamp
+        - count_vowels
+        - fizzbuzz
+        - factorial
+        - reverse_words
+        - median
+        - celsius_to_fahrenheit
+        - is_palindrome
+    validations:
+      required: true
+  - type: textarea
+    id: ran
+    attributes:
+      label: What you ran
+      description: The exact call, so someone else can repeat it.
+      placeholder: "mean([2, 4, 6])"
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: What you expected
+      description: What the docstring says it should return.
+    validations:
+      required: true
+  - type: input
+    id: actual
+    attributes:
+      label: What you got
+    validations:
+      required: true
   - type: checkboxes
     id: ready
     attributes:
