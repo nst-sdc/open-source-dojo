@@ -225,15 +225,57 @@ def test_quest5_needs_every_function_tested():
     assert any("Untested: double" in p for p in v.problems)
 
 
-def test_quest6_needs_xfail_removed_and_closes():
-    files = [("dojo/bugs/ada_dev.py", "modified", 2), ("tests/bugs/test_ada_dev.py", "modified", 1)]
-    contents = {"dojo/bugs/ada_dev.py": "x", "tests/bugs/test_ada_dev.py": "pytestmark = pytest.mark.xfail()"}
-    v = judge("Quest 6: fix mean", files, contents, done={1, 2, 3, 4, 5}, body=DESC)
-    assert any("xfail" in p for p in v.problems)
-    assert any("Closes #12" in p for p in v.problems)
-    contents["tests/bugs/test_ada_dev.py"] = "def test_x():\n    assert True\n"
-    ok = judge("Quest 6: fix mean", files, contents, done={1, 2, 3, 4, 5}, body=DESC + "\nCloses #7")
-    assert ok.ok, ok.problems
+FIXED_MEAN = '''"""My fix."""
+
+
+def mean(values: list[float]) -> float:
+    """Return the arithmetic mean of a non-empty list."""
+    return sum(values) / len(values)
+'''
+
+
+def q6(code=FIXED_MEAN, body=DESC + "\nCloses #7", files=None):
+    files = files or [("dojo/bugs/ada_dev.py", "added", 7)]
+    return judge("Quest 6: fix mean", files, {"dojo/bugs/ada_dev.py": code}, done={1, 2, 3, 4, 5}, body=body)
+
+
+def test_quest6_ok():
+    v = q6()
+    assert v.ok, v.problems
+
+
+def test_quest6_needs_the_issue_link():
+    assert any("Closes #12" in p for p in q6(body=DESC).problems)
+
+
+def test_quest6_rejects_an_unchanged_copy():
+    broken = bugs.broken_source(bugs.BY_NAME["mean"])
+    assert any("same as the broken one" in p for p in q6(broken).problems)
+
+
+def test_quest6_needs_one_practice_function():
+    none = q6('def average(values: list[float]) -> float:\n    """Mean."""\n    return sum(values) / len(values)\n')
+    assert any("none of the practice functions" in p for p in none.problems)
+    two = q6(FIXED_MEAN + "\n\ndef clamp(value, low, high):\n    return max(low, min(high, value))\n")
+    assert any("one bug per pull request" in p for p in two.problems)
+
+
+def test_quest6_rejects_imports_and_top_level_code():
+    v = q6("import os\n\nprint(1)\n\n" + FIXED_MEAN)
+    assert any("`os` isn't allowed" in p for p in v.problems)
+    assert any("top level" in p for p in v.problems)
+
+
+def test_quest6_must_not_edit_the_broken_file():
+    files = [("dojo/bugs/ada_dev.py", "added", 7), ("dojo/bugs/broken/mean.py", "modified", 1)]
+    v = q6(files=files)
+    assert any("stay broken" in p for p in v.problems)
+    assert not any("only touches its own files" in p for p in v.problems)
+
+
+def test_quest6_file_must_be_new_and_named_after_the_login():
+    v = q6(files=[("dojo/bugs/someone_else.py", "added", 7)])
+    assert any("dojo/bugs/ada_dev.py" in p for p in v.problems)
 
 
 def test_too_big():
@@ -241,40 +283,25 @@ def test_too_big():
     assert any("lines" in p for p in v.problems)
 
 
-def test_bug_pick_is_stable_and_spread():
-    assert bugs.pick("Ada-Dev") is bugs.pick("ada-dev")
-    keys = {bugs.pick(f"user{i}").key for i in range(300)}
-    assert keys == {b.key for b in bugs.BUGS}
+@pytest.mark.parametrize("bug", bugs.BUGS, ids=lambda b: b.key)
+def test_every_practice_bug_breaks_its_tests(bug):
+    ns: dict = {}
+    exec(bug.code, ns)  # noqa: S102 - our own template code
+    assert bugs.run_tests(bug, ns[bug.key]), f"{bug.key}: the bug doesn't break any test"
 
 
 @pytest.mark.parametrize("bug", bugs.BUGS, ids=lambda b: b.key)
-def test_every_planted_bug_breaks_its_tests(bug):
-    ns: dict = {}
-    exec(bug.code, ns)  # noqa: S102 - our own template code
-    exec(bug.tests, ns)  # noqa: S102
-    tests = [v for k, v in ns.items() if k.startswith("test_")]
-    failures = 0
-    for t in tests:
-        try:
-            t()
-        except Exception:  # a wrong answer or a crash both count
-            failures += 1
-    assert failures >= 1, f"{bug.key}: the planted bug doesn't break any test"
+def test_broken_files_match_the_templates(bug):
+    """dojo/bugs/broken/ is written from bugs.py; the two must not drift apart."""
+    on_disk = (Path(__file__).resolve().parents[2] / bugs.broken_path(bug)).read_text(encoding="utf-8")
+    assert on_disk == bugs.broken_source(bug)
+    assert "def test_" in bug.tests
 
 
-def test_render_names_the_module():
-    code, tests = bugs.render("Ada-Dev", "ada_dev")
-    assert "from dojo.bugs.ada_dev import" in tests
-    assert "pytest.mark.xfail(" in tests
-    assert '"""Planted bug for @Ada-Dev' in code
-
-
-@pytest.mark.parametrize("login", ["ada-dev", "user1", "user2", "user3", "user4", "user5"])
-def test_render_includes_the_bug_tests(login):
-    # A planted test file with no test functions lets a "fix" pass without proving anything.
-    _, tests = bugs.render(login, "m")
-    assert bugs.pick(login).tests in tests
-    assert "def test_" in tests
+def test_issue_template_lists_every_practice_function():
+    template = (Path(__file__).resolve().parents[2] / ".github" / "ISSUE_TEMPLATE" / "quest-6.yml").read_text()
+    for bug in bugs.BUGS:
+        assert f"- {bug.key}\n" in template
 
 
 TEMPLATE = open(Path(__file__).resolve().parents[2] / ".github" / "PULL_REQUEST_TEMPLATE.md").read()

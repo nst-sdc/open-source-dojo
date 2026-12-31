@@ -11,13 +11,15 @@ import ast
 import re
 from dataclasses import dataclass, field
 
+import bugs
+
 QUESTS: dict[int, str] = {
     1: "Add your name",
     2: "Write a glossary entry",
     3: "Draw your avatar",
     4: "Test existing code",
     5: "Add a function with its test",
-    6: "Fix your planted bug",
+    6: "Fix a bug",
 }
 LAST_QUEST = max(QUESTS)
 
@@ -84,7 +86,7 @@ def paths_for(quest: int, login: str) -> dict[str, str]:
     if quest == 5:
         return {f"dojo/contrib/{mod}.py": "added", f"tests/contrib/test_{mod}.py": "added"}
     if quest == 6:
-        return {f"dojo/bugs/{mod}.py": "modified", f"tests/bugs/test_{mod}.py": "modified"}
+        return {f"dojo/bugs/{mod}.py": "added"}
     return {}  # quest 2 picks its own file name
 
 
@@ -221,6 +223,15 @@ def _check_files(v: Verdict, quest: int, login: str, files: list[ChangedFile]) -
             elif got[path] != status:
                 v.problems.append(f"`{path}` should be {status}, but this pull request has it {got[path]}.")
         extra = [name for name in got if name not in want]
+        if quest == 6:
+            broken = [name for name in extra if name.startswith(bugs.BROKEN_DIR + "/")]
+            if broken:
+                v.problems.append(
+                    f"Leave `{broken[0]}` as it is: the files in `{bugs.BROKEN_DIR}/` stay broken so the next "
+                    f"person can practise too. Undo it with `git restore --source=upstream/main {broken[0]}`, "
+                    f"then put your fix in `dojo/bugs/{module_name(login)}.py`."
+                )
+                extra = [name for name in extra if name not in broken]
     if extra:
         shown = ", ".join(f"`{e}`" for e in extra[:5])
         v.problems.append(
@@ -257,12 +268,8 @@ def _check_contents(
         mod = module_name(login)
         _check_quest5(v, mod, contents[f"dojo/contrib/{mod}.py"], contents[f"tests/contrib/test_{mod}.py"])
     elif quest == 6:
-        test = contents[f"tests/bugs/test_{module_name(login)}.py"]
-        if "xfail" in test:
-            v.problems.append(
-                "Remove the `pytestmark = pytest.mark.xfail(...)` line once the bug is fixed; "
-                "it hides the test result."
-            )
+        mod = module_name(login)
+        _check_quest6(v, mod, contents[f"dojo/bugs/{mod}.py"])
         if not CLOSES_RE.search(body or ""):
             v.problems.append("Link your bug issue in the description, like `Closes #12`.")
 
@@ -324,6 +331,48 @@ def _check_quest4(v: Verdict, text: str) -> None:
     for fn in tests:
         if not _has_check(fn):
             v.problems.append(f"`{fn.name}` checks nothing. Add an `assert` (or `pytest.raises`).")
+
+
+def _check_quest6(v: Verdict, mod: str, code: str) -> None:
+    """One practice function, copied from dojo/bugs/broken/ and actually changed."""
+    path = f"dojo/bugs/{mod}.py"
+    tree = _parse(v, code, path)
+    if tree is None:
+        return
+    fixed: list[ast.FunctionDef] = []
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+            for name in names:
+                if name.split(".")[0] not in ALLOWED_IMPORTS:
+                    v.problems.append(f"`{name}` isn't allowed here. The fix needs no new imports.")
+        elif isinstance(node, ast.FunctionDef):
+            if node.name in bugs.BY_NAME:
+                fixed.append(node)
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue  # module docstring
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue  # constants
+        else:
+            v.problems.append(
+                f"Line {node.lineno}: only imports, constants and functions belong at the top level of a module."
+            )
+    if not fixed:
+        v.problems.append(
+            f"`{path}` has none of the practice functions. Copy one file from `{bugs.BROKEN_DIR}/` to `{path}`, "
+            "keep the function's name, and fix the bug in your copy."
+        )
+        return
+    if len(fixed) > 1:
+        names = ", ".join(f"`{f.name}`" for f in fixed)
+        v.problems.append(f"Fix one bug per pull request. `{path}` has {names}; keep one.")
+        return
+    theirs = fixed[0]
+    ours = next(n for n in ast.parse(bugs.BY_NAME[theirs.name].code).body if isinstance(n, ast.FunctionDef))
+    if ast.dump(theirs) == ast.dump(ours):
+        v.problems.append(
+            f"`{theirs.name}` is the same as the broken one. Read its docstring, find what it gets wrong, and fix it."
+        )
 
 
 def _check_quest5(v: Verdict, mod: str, code: str, test: str) -> None:
